@@ -1,0 +1,765 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Results</title>
+  <style>
+    body { font-family: "IBM Plex Sans", Arial, sans-serif; margin: 40px; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+    th { background: #f5f5f5; }
+    .img { max-width: 200px; }
+    .controls { margin: 12px 0 20px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .badge { padding: 2px 6px; border-radius: 6px; font-size: 12px; }
+    .bad { background: #ffe6e6; color: #a10000; }
+    .auto { background: #eaf7ef; color: #1f6b35; border: 1px solid #bfe7cc; margin-left: 6px; }
+    .bar { width: 100%; background: #eee; height: 12px; border-radius: 6px; overflow: hidden; }
+    .bar > div { height: 100%; width: 0%; background: #0070f3; transition: width 0.2s; }
+    .progress { display: none; width: 220px; }
+    .spinner { display: none; margin-left: 6px; border: 2px solid #eee; border-top: 2px solid #0070f3; border-radius: 50%; width: 12px; height: 12px; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .fact-card { border: 1px solid #eee; border-radius: 12px; padding: 12px 14px; background: #fbfbfd; margin: 12px 0 18px; }
+    .fact-title { font-weight: 700; margin-bottom: 6px; }
+    .btn { padding: 6px 10px; border: 1px solid #ccc; background: #fafafa; border-radius: 6px; cursor: pointer; }
+    .btn:hover { background: #f0f0f0; }
+    .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; }
+    .modal.open { display: flex; }
+    .modal-card { background: #fff; width: 96%; max-width: 1600px; max-height: 92vh; overflow: hidden; border-radius: 12px; display: flex; flex-direction: column; }
+    .modal-header { padding: 12px 16px; border-bottom: 1px solid #eee; display: flex; align-items: center; justify-content: space-between; }
+    .modal-body { display: flex; gap: 16px; padding: 16px; overflow: auto; }
+    .modal-controls { position: sticky; top: 0; z-index: 3; display: flex; gap: 8px; align-items: center; padding: 10px; background: #fafafa; border-bottom: 1px solid #e9e9e9; }
+    .image-wrap { flex: 1; overflow: auto; border: 1px solid #eee; border-radius: 8px; padding: 0; background: #fafafa; }
+    .image-wrap img { transform-origin: top left; }
+    .image-inner { padding: 10px; }
+    .form-wrap { width: 640px; }
+    .form-wrap input { width: 100%; padding: 8px; margin-top: 6px; }
+    .form-wrap hr { border: 0; border-top: 1px solid #eee; margin: 14px 0; }
+    .answers-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+    .answers-grid .cell { display: flex; gap: 6px; align-items: center; min-width: 0; }
+    .answers-grid .cell label { width: 26px; font-size: 12px; color: #666; }
+    .answers-grid .cell select { flex: 1; min-width: 0; padding: 4px; }
+    .answers-grid .cell.correct { background: #eaf7ef; border: 1px solid #bfe7cc; border-radius: 8px; padding: 4px 6px; }
+    .answers-grid .cell.incorrect { background: #fdecec; border: 1px solid #f2b7b7; border-radius: 8px; padding: 4px 6px; }
+    .answers-grid .cell.unknown { background: #f5f5f5; border: 1px solid #e5e5e5; border-radius: 8px; padding: 4px 6px; }
+    .answers-scroll { max-height: 420px; overflow: auto; border: 1px solid #eee; border-radius: 8px; padding: 8px; background: #fff; }
+    .form-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .fullwidth .modal-body { flex-direction: column; }
+    .fullwidth .form-wrap { width: 100%; }
+    .model { outline: 2px solid #0070f3; outline-offset: -2px; }
+    .back-to-top { position: fixed; right: 20px; bottom: 20px; display: none; padding: 10px 12px; border-radius: 999px; border: 1px solid #ccc; background: #fff; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,0.12); }
+    .back-to-top.show { display: block; }
+    .filters { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+    .filters input { padding: 6px 8px; }
+    @media (max-width: 980px) {
+      .modal-body { flex-direction: column; }
+      .form-wrap { width: 100%; }
+      .answers-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <div style="display:flex; justify-content: space-between; align-items:center; margin-bottom: 16px;">
+    <a href="{% url 'home' %}" style="text-decoration:none; color:#333; border: 1px solid #ddd; padding: 8px 10px; border-radius: 10px; background:#fff;">Home</a>
+    <div style="display:flex; align-items:center; gap: 10px;">
+      <span style="color:#666; font-size: 13px;">{{ user.username }}</span>
+      <form method="post" action="{% url 'logout' %}" style="margin:0;">
+        {% csrf_token %}
+        <button type="submit" style="text-decoration:none; color:#333; border: 1px solid #ddd; padding: 8px 10px; border-radius: 10px; background:#fff; cursor:pointer;">Logout</button>
+      </form>
+    </div>
+  </div>
+  <h1>Results: {{ exam.exam_name }}</h1>
+  <p id="status-line">Status: {{ exam.status }}</p>
+  <div class="fact-card">
+    <div class="fact-title">Fun Facts (Live)</div>
+    <div id="fun-fact-current"></div>
+  </div>
+  <h3>Rendering</h3>
+  <div class="bar"><div id="render-progress"></div></div>
+  <p id="render-counts"></p>
+  <h3>Processing</h3>
+  <div class="bar"><div id="process-progress"></div></div>
+  <p id="process-counts"></p>
+  <div class="controls">
+    <button class="btn" id="fix-codes" type="button">Fix digit codes</button>
+    <a class="btn" href="{% url 'export_csv' exam.id %}">Export CSV</a>
+  </div>
+  <div class="controls">
+    <label><input type="checkbox" id="filter-incomplete" /> Show only incomplete digit codes</label>
+    <label><input type="checkbox" id="filter-autofixed" /> Show only auto-fixed</label>
+    <span id="count"></span>
+  </div>
+  <div class="filters">
+    <label>Digit code <input id="filter-digit" type="text" placeholder="Search digit code" /></label>
+    <label>Sortable name <input id="filter-name" type="text" placeholder="Search name" /></label>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Page</th>
+        <th>Digit Code</th>
+        <th>Sortable Name</th>
+        <th>Score</th>
+        <th>Annotated</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for page in pages %}
+      <tr data-page-id="{{ page.id }}" data-auto-fixed="{% if page.auto_fixed %}1{% else %}0{% endif %}" data-image-url="{% if page.annotated_image %}{% url 'annotated_image' exam.id page.id %}{% endif %}">
+        <td>{{ page.page_number }}</td>
+        <td>
+          <span class="digit-code">{{ page.digit_code }}</span>
+          <span class="badge bad" data-flag></span>
+          {% if page.auto_fixed %}
+            <span class="badge auto" data-autofixed>auto</span>
+          {% else %}
+            <span class="badge auto" data-autofixed style="display:none;">auto</span>
+          {% endif %}
+        </td>
+        <td>{{ page.sortable_name }}</td>
+        <td class="score-cell">
+          {{ page.score }}/{{ page.score_total }}
+          {% if page.score_total %}
+            ({% widthratio page.score page.score_total 100 %}%)
+          {% endif %}
+        </td>
+        <td>
+          {% if page.annotated_image %}
+            <a href="{% url 'annotated_image' exam.id page.id %}" target="_blank" rel="noopener">View</a>
+          {% endif %}
+        </td>
+        <td>
+          <button class="btn update-btn" type="button">Update</button>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <div class="modal" id="update-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <strong>Update Digit Code</strong>
+        <button class="btn" id="close-modal" type="button">Close</button>
+      </div>
+      <div class="modal-body">
+        <div class="image-wrap">
+          <div class="modal-controls">
+            <button class="btn" id="zoom-in" type="button">Zoom +</button>
+            <button class="btn" id="zoom-out" type="button">Zoom -</button>
+            <button class="btn" id="zoom-reset" type="button">Reset</button>
+            <button class="btn" id="toggle-fullwidth" type="button">Full width</button>
+            <a class="btn" id="open-in-new" href="#" target="_blank" rel="noopener">Open</a>
+          </div>
+          <div class="image-inner">
+            <img id="modal-image" src="" alt="Annotated page" />
+          </div>
+        </div>
+        <div class="form-wrap">
+          <form id="digit-form">
+            <label for="digit-input">Digit Code</label>
+            <input id="digit-input" type="text" />
+            <div class="form-actions">
+              <button class="btn" id="save-digit" type="submit">Save and next</button>
+            </div>
+          </form>
+          <hr />
+          <form id="answers-form">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap: 8px;">
+              <strong>Answers</strong>
+              <div style="display:flex; align-items:center; gap: 8px;">
+                <button class="btn" id="save-answers" type="submit">Save answers</button>
+                <button class="btn" id="set-model" type="button">Use As Model Answers</button>
+              </div>
+            </div>
+            <div class="answers-scroll">
+              <div id="answers-grid" class="answers-grid"></div>
+            </div>
+          </form>
+          <p id="save-status"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <button id="back-to-top" class="back-to-top" type="button">Back to top</button>
+  <script>
+    const filterCheckbox = document.getElementById('filter-incomplete');
+    const filterAutoFixed = document.getElementById('filter-autofixed');
+    const filterDigit = document.getElementById('filter-digit');
+    const filterName = document.getElementById('filter-name');
+    let rows = Array.from(document.querySelectorAll('tbody tr'));
+    const renderEl = document.getElementById('render-progress');
+    const processEl = document.getElementById('process-progress');
+    const renderCountsEl = document.getElementById('render-counts');
+    const processCountsEl = document.getElementById('process-counts');
+    const countEl = document.getElementById('count');
+    const funFactCurrentEl = document.getElementById('fun-fact-current');
+
+    function formatScore(score, total) {
+      const s = Number(score || 0);
+      const t = Number(total || 0);
+      if (!t) return `${s}/${t}`;
+      const pct = Math.round((s / t) * 100);
+      return `${s}/${t} (${pct}%)`;
+    }
+
+    function isIncomplete(code) {
+      if (!code) return true;
+      if (code.includes('X')) return true;
+      if (!code.startsWith('2')) return true;
+      const allSame = code.split('').every(ch => ch === code[0]);
+      if (allSame) return true;
+      return false;
+    }
+
+    function updateBadges() {
+      rows.forEach(row => {
+        const code = row.querySelector('.digit-code')?.textContent?.trim() || '';
+        const badge = row.querySelector('[data-flag]');
+        if (isIncomplete(code)) {
+          badge.textContent = 'INCOMPLETE';
+          badge.style.display = 'inline-block';
+        } else {
+          badge.textContent = '';
+          badge.style.display = 'none';
+        }
+      });
+    }
+
+    function applyFilter() {
+      let visible = 0;
+      const digitQuery = (filterDigit.value || '').trim().toLowerCase();
+      const nameQuery = (filterName.value || '').trim().toLowerCase();
+      rows.forEach(row => {
+        const code = row.querySelector('.digit-code')?.textContent?.trim() || '';
+        const name = row.querySelector('td:nth-child(3)')?.textContent?.trim().toLowerCase() || '';
+        const isAuto = (row.dataset.autoFixed || '0') === '1';
+        const matchDigit = !digitQuery || code.toLowerCase().includes(digitQuery);
+        const matchName = !nameQuery || name.includes(nameQuery);
+        const matchIncomplete = !filterCheckbox.checked || isIncomplete(code);
+        const matchAuto = !filterAutoFixed.checked || isAuto;
+        const show = matchIncomplete && matchAuto && matchDigit && matchName;
+        row.style.display = show ? '' : 'none';
+        if (show) visible += 1;
+      });
+      countEl.textContent = `Showing ${visible} of ${rows.length}`;
+    }
+
+    filterCheckbox.addEventListener('change', applyFilter);
+    filterAutoFixed.addEventListener('change', applyFilter);
+    filterDigit.addEventListener('input', applyFilter);
+    filterName.addEventListener('input', applyFilter);
+    updateBadges();
+    applyFilter();
+
+    const modal = document.getElementById('update-modal');
+    const modalImg = document.getElementById('modal-image');
+    const digitInput = document.getElementById('digit-input');
+    const digitForm = document.getElementById('digit-form');
+    const answersForm = document.getElementById('answers-form');
+    const answersGrid = document.getElementById('answers-grid');
+    const saveBtn = document.getElementById('save-digit');
+    const saveStatus = document.getElementById('save-status');
+    const closeBtn = document.getElementById('close-modal');
+    const zoomIn = document.getElementById('zoom-in');
+    const zoomOut = document.getElementById('zoom-out');
+    const zoomReset = document.getElementById('zoom-reset');
+    const toggleFullwidth = document.getElementById('toggle-fullwidth');
+    const openInNew = document.getElementById('open-in-new');
+    const setModelBtn = document.getElementById('set-model');
+
+    let currentRow = null;
+    const DEFAULT_ZOOM = 1.00;
+    let zoom = DEFAULT_ZOOM;
+
+    function focusTopRight() {
+      const wrap = modalImg.closest('.image-wrap');
+      if (!wrap) return;
+      // Let layout settle (image load + transform) before scrolling.
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          wrap.scrollTop = 0;
+          wrap.scrollLeft = wrap.scrollWidth;
+        });
+      });
+    }
+
+    function getCookie(name) {
+      const value = `; ${document.cookie}`;
+      const parts = value.split(`; ${name}=`);
+      if (parts.length === 2) return parts.pop().split(';').shift();
+      return '';
+    }
+
+    // page_id -> page payload (incl answers)
+    let pageData = new Map();
+    let modelAnswers = null;
+
+    function ensureAnswersGrid() {
+      if (answersGrid.dataset.ready) return;
+      for (let i = 1; i <= 70; i++) {
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        cell.dataset.q = String(i);
+        const lab = document.createElement('label');
+        lab.textContent = String(i);
+        lab.htmlFor = `ans-${i}`;
+        const sel = document.createElement('select');
+        sel.id = `ans-${i}`;
+        sel.name = `ans-${i}`;
+        ['','A','B','C','D','E','-'].forEach(v => {
+          const opt = document.createElement('option');
+          opt.value = v;
+          opt.textContent = v;
+          sel.appendChild(opt);
+        });
+        cell.appendChild(lab);
+        cell.appendChild(sel);
+        answersGrid.appendChild(cell);
+      }
+      answersGrid.dataset.ready = '1';
+    }
+
+    function populateAnswersGrid(obj) {
+      ensureAnswersGrid();
+      for (let i = 1; i <= 70; i++) {
+        const v = (obj?.[String(i)] || obj?.[i] || '').toString().toUpperCase();
+        const sel = document.getElementById(`ans-${i}`);
+        if (!sel) continue;
+        sel.value = ['A','B','C','D','E','-'].includes(v) ? v : '';
+      }
+      applyAnswerShading();
+    }
+
+    function readAnswersGrid() {
+      ensureAnswersGrid();
+      const out = {};
+      for (let i = 1; i <= 70; i++) {
+        const sel = document.getElementById(`ans-${i}`);
+        if (!sel) continue;
+        const v = (sel.value || '').toUpperCase();
+        if (v) out[String(i)] = v;
+      }
+      return out;
+    }
+
+    function applyAnswerShading() {
+      ensureAnswersGrid();
+      const selected = readAnswersGrid();
+      const model = modelAnswers || {};
+      for (let i = 1; i <= 70; i++) {
+        const cell = answersGrid.querySelector(`.cell[data-q=\"${i}\"]`);
+        if (!cell) continue;
+        cell.classList.remove('correct', 'incorrect', 'unknown');
+        const s = (selected[String(i)] || '').toUpperCase();
+        const m = (model[String(i)] || model[i] || '').toString().toUpperCase();
+        if (!m || m === '-') {
+          cell.classList.add('unknown');
+          continue;
+        }
+        if (!s) {
+          cell.classList.add('unknown');
+          continue;
+        }
+        if (s === m) cell.classList.add('correct');
+        else cell.classList.add('incorrect');
+      }
+    }
+
+    function openModal(row) {
+      currentRow = row;
+      const imgUrl = row.dataset.imageUrl;
+      modalImg.src = imgUrl || '';
+      openInNew.href = imgUrl || '#';
+      digitInput.value = row.querySelector('.digit-code')?.textContent?.trim() || '';
+      const payload = pageData.get(parseInt(row.dataset.pageId, 10));
+      populateAnswersGrid(payload?.answers_json || {});
+      saveStatus.textContent = '';
+      zoom = DEFAULT_ZOOM;
+      modalImg.style.transform = `scale(${zoom})`;
+      modal.classList.add('open');
+      focusTopRight();
+      setTimeout(() => {
+        digitInput.focus();
+        digitInput.select();
+      }, 0);
+    }
+
+    function closeModal() {
+      modal.classList.remove('open');
+      currentRow = null;
+    }
+
+    function wireUpdateButtons() {
+      document.querySelectorAll('.update-btn').forEach(btn => {
+        if (btn.dataset.bound) return;
+        btn.dataset.bound = '1';
+        btn.addEventListener('click', (e) => {
+          const row = e.target.closest('tr');
+          openModal(row);
+        });
+      });
+    }
+    wireUpdateButtons();
+
+    closeBtn.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeModal();
+    });
+
+    zoomIn.addEventListener('click', () => {
+      zoom = Math.min(4, zoom + 0.25);
+      modalImg.style.transform = `scale(${zoom})`;
+    });
+    zoomOut.addEventListener('click', () => {
+      zoom = Math.max(0.5, zoom - 0.25);
+      modalImg.style.transform = `scale(${zoom})`;
+    });
+    zoomReset.addEventListener('click', () => {
+      zoom = DEFAULT_ZOOM;
+      modalImg.style.transform = `scale(${zoom})`;
+      focusTopRight();
+    });
+    toggleFullwidth.addEventListener('click', () => {
+      const card = modal.querySelector('.modal-card');
+      card.classList.toggle('fullwidth');
+    });
+
+    async function saveDigitAndMaybeNext() {
+      if (!currentRow) return;
+      const pageId = currentRow.dataset.pageId;
+      const url = `/results/{{ exam.id }}/page/${pageId}/update/`;
+      const formData = new FormData();
+      formData.append('digit_code', digitInput.value.trim());
+      saveStatus.textContent = 'Saving digit code...';
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        body: formData
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        saveStatus.textContent = data.error || 'Error saving digit code.';
+        return;
+      }
+      currentRow.querySelector('.digit-code').textContent = data.digit_code;
+      currentRow.querySelector('td:nth-child(3)').textContent = data.sortable_name || '';
+      currentRow.querySelector('.score-cell').textContent = formatScore(data.score, data.score_total);
+      pageData.set(parseInt(pageId, 10), { ...(pageData.get(parseInt(pageId, 10)) || {}), answers_json: data.answers_json || {} });
+      updateBadges();
+      applyFilter();
+      saveStatus.textContent = 'Saved.';
+      const nextRow = getNextIncompleteRow(currentRow);
+      if (nextRow) {
+        openModal(nextRow);
+      } else {
+        closeModal();
+      }
+    }
+
+    setModelBtn.addEventListener('click', async () => {
+      if (!currentRow) return;
+      const pageId = currentRow.dataset.pageId;
+      const url = `/results/{{ exam.id }}/page/${pageId}/update/`;
+      const formData = new FormData();
+      formData.append('set_model', '1');
+      saveStatus.textContent = 'Setting model and rescoring...';
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        body: formData
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        saveStatus.textContent = data.error || 'Error setting model.';
+        return;
+      }
+      saveStatus.textContent = 'Model set. Refreshing scores...';
+      // Force an immediate refresh to reflect updated scores.
+      await pollResults();
+    });
+
+    digitForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      saveDigitAndMaybeNext();
+    });
+
+    answersForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!currentRow) return;
+      const pageId = currentRow.dataset.pageId;
+      const url = `/results/{{ exam.id }}/page/${pageId}/update/`;
+      const formData = new FormData();
+      formData.append('answers_json', JSON.stringify(readAnswersGrid()));
+      saveStatus.textContent = 'Saving answers...';
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        body: formData
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        saveStatus.textContent = data.error || 'Error saving answers.';
+        return;
+      }
+      pageData.set(parseInt(pageId, 10), { ...(pageData.get(parseInt(pageId, 10)) || {}), answers_json: data.answers_json || {} });
+      currentRow.querySelector('.score-cell').textContent = formatScore(data.score, data.score_total);
+      saveStatus.textContent = 'Answers saved.';
+      populateAnswersGrid(data.answers_json || {});
+    });
+
+    function getNextIncompleteRow(fromRow) {
+      const startIndex = rows.indexOf(fromRow);
+      for (let i = startIndex + 1; i < rows.length; i++) {
+        const code = rows[i].querySelector('.digit-code')?.textContent?.trim() || '';
+        if (isIncomplete(code)) return rows[i];
+      }
+      return null;
+    }
+
+    modalImg.addEventListener('load', () => {
+      focusTopRight();
+    });
+
+    // Click + drag to pan inside the image container.
+    (function enableDragPan() {
+      const wrap = modalImg.closest('.image-wrap');
+      if (!wrap) return;
+      let isDown = false;
+      let startX = 0;
+      let startY = 0;
+      let scrollLeft = 0;
+      let scrollTop = 0;
+
+      function onDown(e) {
+        // Only left mouse button.
+        if (e.button !== 0) return;
+        if (e.target.closest && e.target.closest('.modal-controls')) return;
+        isDown = true;
+        wrap.style.cursor = 'grabbing';
+        startX = e.clientX;
+        startY = e.clientY;
+        scrollLeft = wrap.scrollLeft;
+        scrollTop = wrap.scrollTop;
+        e.preventDefault();
+      }
+
+      function onMove(e) {
+        if (!isDown) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        wrap.scrollLeft = scrollLeft - dx;
+        wrap.scrollTop = scrollTop - dy;
+      }
+
+      function onUp() {
+        if (!isDown) return;
+        isDown = false;
+        wrap.style.cursor = '';
+      }
+
+      wrap.addEventListener('mousedown', onDown);
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    })();
+
+    // Re-upload removed from results page.
+
+    const fixBtn = document.getElementById('fix-codes');
+    fixBtn?.addEventListener('click', async () => {
+      fixBtn.disabled = true;
+      const statusLine = document.getElementById('status-line');
+      const prev = statusLine.textContent;
+      statusLine.textContent = (prev || 'Status') + ' — Fixing digit codes...';
+      try {
+        const res = await fetch("{% url 'fix_digit_codes' exam.id %}", {
+          method: 'POST',
+          headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'Fix failed');
+        alert(`Fixed ${data.fixed} rows. Newly identified students: ${data.newly_identified}.`);
+        await pollResults();
+      } catch (e) {
+        alert(`Fix failed: ${e}`);
+      } finally {
+        fixBtn.disabled = false;
+      }
+    });
+
+    const backToTopBtn = document.getElementById('back-to-top');
+    window.addEventListener('scroll', () => {
+      if (window.scrollY > 200) {
+        backToTopBtn.classList.add('show');
+      } else {
+        backToTopBtn.classList.remove('show');
+      }
+    });
+    backToTopBtn.addEventListener('click', () => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    async function pollResults() {
+      let data = null;
+      try {
+        const res = await fetch("{% url 'results_api' exam.id %}");
+        data = await res.json();
+      } catch (e) {
+        const statusLine = document.getElementById('status-line');
+        statusLine.textContent = `Status: error fetching updates (${e})`;
+        setTimeout(pollResults, 2000);
+        return;
+      }
+      const statusLine = document.getElementById('status-line');
+      funFactCurrentEl.textContent = (data.exam.fun_fact || '').trim();
+      const rTotal = data.exam.render_total || 0;
+      const rCurrent = data.exam.render_current || 0;
+      const rPct = rTotal ? Math.round((rCurrent / rTotal) * 100) : 0;
+      renderEl.style.width = rPct + "%";
+      renderCountsEl.textContent = `${rCurrent} / ${rTotal}`;
+
+      const pTotal = data.exam.process_total || 0;
+      const pCurrent = data.exam.process_current || 0;
+      const pPct = pTotal ? Math.round((pCurrent / pTotal) * 100) : 0;
+      processEl.style.width = pPct + "%";
+      processCountsEl.textContent = `${pCurrent} / ${pTotal}`;
+
+      const startedAt = data.exam.started_at ? new Date(data.exam.started_at) : null;
+      let etaText = '';
+      if (startedAt && pCurrent > 0) {
+        const elapsedMs = Date.now() - startedAt.getTime();
+        const rate = pCurrent / (elapsedMs / 1000);
+        const remaining = pTotal - pCurrent;
+        const etaSeconds = rate > 0 ? Math.round(remaining / rate) : 0;
+        function fmtDuration(totalSeconds) {
+          const s = Math.max(0, Math.floor(totalSeconds));
+          const h = Math.floor(s / 3600);
+          const m = Math.floor((s % 3600) / 60);
+          const ss = s % 60;
+          if (h > 0) return `${h}h ${m}m ${ss}s`;
+          if (m > 0) return `${m}m ${ss}s`;
+          return `${ss}s`;
+        }
+        const etaTime = new Date(Date.now() + etaSeconds * 1000);
+        etaText = ` — ETA ${fmtDuration(etaSeconds)} (at ${etaTime.toLocaleTimeString()})`;
+      }
+      statusLine.textContent = `Status: ${data.exam.status} — ${data.exam.message} (Render ${data.exam.render_current}/${data.exam.render_total}, Process ${data.exam.process_current}/${data.exam.process_total})${etaText}`;
+
+      // Cache model answers for shading.
+      if (data.exam.model_page_id) {
+        const mp = data.pages.find(p => p.id === data.exam.model_page_id);
+        modelAnswers = mp ? (mp.answers_json || {}) : modelAnswers;
+      } else {
+        modelAnswers = null;
+      }
+      if (modal.classList.contains('open')) {
+        applyAnswerShading();
+      }
+
+      const tbody = document.querySelector('tbody');
+      const existing = new Map(rows.map(r => [parseInt(r.dataset.pageId, 10), r]));
+      data.pages.forEach(p => {
+        pageData.set(p.id, p);
+        if (!existing.has(p.id)) {
+          const tr = document.createElement('tr');
+          tr.dataset.pageId = p.id;
+          tr.dataset.autoFixed = p.auto_fixed ? '1' : '0';
+          tr.dataset.imageUrl = p.annotated_url || '';
+          const tdPage = document.createElement('td');
+          tdPage.textContent = p.page_number;
+
+          const tdDigit = document.createElement('td');
+          const codeSpan = document.createElement('span');
+          codeSpan.className = 'digit-code';
+          codeSpan.textContent = p.digit_code || '';
+          const badge = document.createElement('span');
+          badge.className = 'badge bad';
+          badge.setAttribute('data-flag', '');
+          const autoBadge = document.createElement('span');
+          autoBadge.className = 'badge auto';
+          autoBadge.setAttribute('data-autofixed', '');
+          autoBadge.textContent = 'auto';
+          autoBadge.style.display = p.auto_fixed ? 'inline-block' : 'none';
+          tdDigit.appendChild(codeSpan);
+          tdDigit.appendChild(badge);
+          tdDigit.appendChild(autoBadge);
+
+          const tdName = document.createElement('td');
+          tdName.textContent = p.sortable_name || '';
+
+          const tdScore = document.createElement('td');
+          tdScore.className = 'score-cell';
+          tdScore.textContent = formatScore(p.score || 0, p.score_total || 0);
+
+          const tdLink = document.createElement('td');
+          if (p.annotated_url) {
+            const a = document.createElement('a');
+            a.href = p.annotated_url;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.textContent = 'View';
+            tdLink.appendChild(a);
+          }
+
+          const tdActions = document.createElement('td');
+          const btn = document.createElement('button');
+          btn.className = 'btn update-btn';
+          btn.type = 'button';
+          btn.textContent = 'Update';
+          tdActions.appendChild(btn);
+
+          tr.appendChild(tdPage);
+          tr.appendChild(tdDigit);
+          tr.appendChild(tdName);
+          tr.appendChild(tdScore);
+          tr.appendChild(tdLink);
+          tr.appendChild(tdActions);
+          tbody.appendChild(tr);
+        } else {
+          const tr = existing.get(p.id);
+          tr.querySelector('.digit-code').textContent = p.digit_code || '';
+          tr.querySelector('td:nth-child(3)').textContent = p.sortable_name || '';
+          tr.querySelector('.score-cell').textContent = formatScore(p.score || 0, p.score_total || 0);
+          tr.dataset.autoFixed = p.auto_fixed ? '1' : '0';
+          const autoBadge = tr.querySelector('[data-autofixed]');
+          if (autoBadge) autoBadge.style.display = p.auto_fixed ? 'inline-block' : 'none';
+          tr.dataset.imageUrl = p.annotated_url || '';
+          const linkCell = tr.querySelector('td:nth-child(5)');
+          linkCell.textContent = '';
+          if (p.annotated_url) {
+            const a = document.createElement('a');
+            a.href = p.annotated_url;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.textContent = 'View';
+            linkCell.appendChild(a);
+          }
+        }
+      });
+      // Keep table sorted by page number, even if pages finish out-of-order.
+      const sortedRows = Array.from(document.querySelectorAll('tbody tr'));
+      sortedRows.sort((a, b) => {
+        const aNum = parseInt(a.querySelector('td')?.textContent || '0', 10);
+        const bNum = parseInt(b.querySelector('td')?.textContent || '0', 10);
+        return aNum - bNum;
+      });
+      sortedRows.forEach(r => tbody.appendChild(r));
+      // Highlight the model page if set.
+      sortedRows.forEach(r => r.classList.remove('model'));
+      if (data.exam.model_page_id) {
+        const modelRow = sortedRows.find(r => parseInt(r.dataset.pageId, 10) === data.exam.model_page_id);
+        if (modelRow) modelRow.classList.add('model');
+      }
+      rows = Array.from(document.querySelectorAll('tbody tr'));
+      wireUpdateButtons();
+      updateBadges();
+      applyFilter();
+      if (data.exam.status === 'done' || data.exam.status === 'error') {
+        return; // Stop background polling once processing completes.
+      }
+      setTimeout(pollResults, 1000);
+    }
+    pollResults();
+  </script>
+</body>
+</html>

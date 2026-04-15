@@ -1,0 +1,70 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Processing</title>
+  <style>
+    body { font-family: "IBM Plex Sans", Arial, sans-serif; margin: 40px; }
+    .bar { width: 100%; background: #eee; height: 16px; border-radius: 8px; overflow: hidden; }
+    .bar > div { height: 100%; width: 0%; background: #0070f3; transition: width 0.3s; }
+  </style>
+</head>
+<body>
+  <h1>Processing: {{ exam.exam_name }}</h1>
+  <p id="status">{{ exam.message }}</p>
+  <p id="fun-fact"></p>
+  <h3>Rendering</h3>
+  <div class="bar"><div id="render-progress"></div></div>
+  <p id="render-counts"></p>
+  <h3>Processing</h3>
+  <div class="bar"><div id="process-progress"></div></div>
+  <p id="process-counts"></p>
+  <p id="eta"></p>
+  <script>
+    const renderEl = document.getElementById('render-progress');
+    const processEl = document.getElementById('process-progress');
+    const statusEl = document.getElementById('status');
+    const funFactEl = document.getElementById('fun-fact');
+    const renderCountsEl = document.getElementById('render-counts');
+    const processCountsEl = document.getElementById('process-counts');
+    const etaEl = document.getElementById('eta');
+
+    async function poll() {
+      const res = await fetch("{% url 'progress_api' exam.id %}");
+      const data = await res.json();
+      statusEl.textContent = data.message || data.status;
+      funFactEl.textContent = data.fun_fact || '';
+      const rTotal = data.render_total || 0;
+      const rCurrent = data.render_current || 0;
+      const rPct = rTotal ? Math.round((rCurrent / rTotal) * 100) : 0;
+      renderEl.style.width = rPct + "%";
+      renderCountsEl.textContent = `${rCurrent} / ${rTotal}`;
+
+      const pTotal = data.process_total || 0;
+      const pCurrent = data.process_current || 0;
+      const pPct = pTotal ? Math.round((pCurrent / pTotal) * 100) : 0;
+      processEl.style.width = pPct + "%";
+      processCountsEl.textContent = `${pCurrent} / ${pTotal}`;
+
+      if (data.started_at && pCurrent > 0) {
+        const started = new Date(data.started_at);
+        const elapsedMs = Date.now() - started.getTime();
+        const rate = pCurrent / (elapsedMs / 1000);
+        const remaining = pTotal - pCurrent;
+        const etaSeconds = rate > 0 ? Math.round(remaining / rate) : 0;
+        const etaTime = new Date(Date.now() + etaSeconds * 1000);
+        etaEl.textContent = `ETA ~ ${etaSeconds}s (complete at ${etaTime.toLocaleTimeString()})`;
+      } else {
+        etaEl.textContent = '';
+      }
+      if (data.status === "done") {
+        window.location.href = "{% url 'results' exam.id %}";
+      }
+      if (data.status !== "error" && data.status !== "done") {
+        setTimeout(poll, 1000);
+      }
+    }
+    poll();
+  </script>
+</body>
+</html>

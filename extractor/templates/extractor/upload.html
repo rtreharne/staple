@@ -1,0 +1,188 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Exam Upload</title>
+  <style>
+    body { font-family: "IBM Plex Sans", Arial, sans-serif; margin: 40px; }
+    .card { max-width: 640px; padding: 24px; border: 1px solid #ddd; border-radius: 12px; }
+    .error { color: #b00020; margin-top: 12px; }
+    label { display: block; margin-top: 12px; font-weight: 600; }
+    input[type="text"], input[type="file"] { width: 100%; padding: 8px; margin-top: 6px; }
+    button { margin-top: 16px; padding: 10px 16px; }
+    .progress { margin-top: 12px; display: none; }
+    .bar { width: 100%; background: #eee; height: 12px; border-radius: 6px; overflow: hidden; }
+    .bar > div { height: 100%; width: 0%; background: #0070f3; transition: width 0.2s; }
+    .spinner { display: none; margin-left: 8px; border: 2px solid #eee; border-top: 2px solid #0070f3; border-radius: 50%; width: 14px; height: 14px; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .btn-row { display: flex; align-items: center; gap: 8px; }
+    .hint { color: #555; font-size: 13px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div style="display:flex; justify-content: space-between; align-items:center; margin-bottom: 16px;">
+    <a href="{% url 'home' %}" style="text-decoration:none; color:#333; border: 1px solid #ddd; padding: 8px 10px; border-radius: 10px; background:#fff;">Home</a>
+    <div style="display:flex; align-items:center; gap: 10px;">
+      <span style="color:#666; font-size: 13px;">{{ user.username }}</span>
+      <form method="post" action="{% url 'logout' %}" style="margin:0;">
+        {% csrf_token %}
+        <button type="submit" style="text-decoration:none; color:#333; border: 1px solid #ddd; padding: 8px 10px; border-radius: 10px; background:#fff; cursor:pointer;">Logout</button>
+      </form>
+    </div>
+  </div>
+  <div class="card">
+    <h1>Upload Exam ZIP</h1>
+    <p>ZIP must contain only PDF files. Multiple PDFs are merged before processing.</p>
+    <form id="upload-form" method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <div class="btn-row">
+        <button id="upload-btn" type="submit">Upload</button>
+        <div id="upload-spinner" class="spinner"></div>
+      </div>
+      <div id="upload-progress" class="progress">
+        <div class="bar"><div id="upload-bar"></div></div>
+        <div id="upload-percent"></div>
+      </div>
+      <div id="client-hint" class="hint"></div>
+    </form>
+    {% if error %}
+      <div class="error">{{ error }}</div>
+    {% endif %}
+  </div>
+  <script>
+    function getCookie(name) {
+      const value = `; ${document.cookie}`;
+      const parts = value.split(`; ${name}=`);
+      if (parts.length === 2) return parts.pop().split(';').shift();
+      return '';
+    }
+
+    const form = document.getElementById('upload-form');
+    const btn = document.getElementById('upload-btn');
+    const spinner = document.getElementById('upload-spinner');
+    const progressWrap = document.getElementById('upload-progress');
+    const bar = document.getElementById('upload-bar');
+    const percent = document.getElementById('upload-percent');
+    const hint = document.getElementById('client-hint');
+    const fileInput = form.querySelector('input[type=\"file\"][name=\"zip_file\"]');
+
+    function fmtBytes(bytes) {
+      if (!bytes && bytes !== 0) return '';
+      const units = ['B','KB','MB','GB'];
+      let b = bytes;
+      let i = 0;
+      while (b >= 1024 && i < units.length - 1) { b /= 1024; i++; }
+      return `${b.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+    }
+
+    fileInput?.addEventListener('change', () => {
+      if (!fileInput.files || !fileInput.files.length) return;
+      const f = fileInput.files[0];
+      // Quick visual feedback for big files even before upload starts.
+      spinner.style.display = 'inline-block';
+      progressWrap.style.display = 'block';
+      bar.style.width = '0%';
+      percent.textContent = '0%';
+      hint.textContent = `Selected: ${f.name} (${fmtBytes(f.size)}). Ready to upload.`;
+      // Let UI paint, then stop the selection spinner.
+      setTimeout(() => { spinner.style.display = 'none'; }, 400);
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const f = fileInput?.files?.[0];
+      if (!f) return;
+
+      const CHUNK_SIZE = 50 * 1024 * 1024; // 50MB
+      const totalChunks = Math.ceil(f.size / CHUNK_SIZE);
+
+      btn.disabled = true;
+      spinner.style.display = 'inline-block';
+      progressWrap.style.display = 'block';
+      bar.style.width = '0%';
+      percent.textContent = '0%';
+      hint.textContent = 'Initializing chunked upload...';
+
+      function xhrPost(url, formData, onProgress) {
+        return new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open('POST', url);
+          xhr.setRequestHeader('X-CSRFToken', getCookie('csrftoken'));
+          xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText, xhr });
+          xhr.onerror = () => reject(new Error('Network error'));
+          if (onProgress) {
+            xhr.upload.addEventListener('progress', (evt) => {
+              if (!evt.lengthComputable) return;
+              onProgress(evt.loaded, evt.total);
+            });
+          }
+          xhr.send(formData);
+        });
+      }
+
+      (async () => {
+        try {
+          // Init
+          const initFd = new FormData();
+          initFd.append('original_name', f.name);
+          initFd.append('size_bytes', String(f.size));
+          initFd.append('chunk_size_bytes', String(CHUNK_SIZE));
+          initFd.append('exam_name', form.querySelector('input[name=\"exam_name\"]')?.value || '');
+          initFd.append('course_id', form.querySelector('input[name=\"course_id\"]')?.value || '');
+          initFd.append('letter_threshold', form.querySelector('input[name=\"letter_threshold\"]')?.value || '0.8');
+          initFd.append('digit_threshold', form.querySelector('input[name=\"digit_threshold\"]')?.value || '0.8');
+
+          const initRes = await xhrPost("{% url 'upload_init' %}", initFd);
+          if (initRes.status !== 200) throw new Error(`Init failed (HTTP ${initRes.status})`);
+          const initJson = JSON.parse(initRes.text || '{}');
+          if (!initJson.ok) throw new Error(initJson.error || 'Init failed');
+          const uploadId = initJson.upload_id;
+
+          // Upload chunks sequentially (simpler + reliable).
+          for (let i = 0; i < totalChunks; i++) {
+            const start = i * CHUNK_SIZE;
+            const end = Math.min(f.size, start + CHUNK_SIZE);
+            const blob = f.slice(start, end);
+
+            hint.textContent = `Uploading chunk ${i + 1}/${totalChunks}...`;
+            const fd = new FormData();
+            fd.append('upload_id', uploadId);
+            fd.append('chunk_index', String(i));
+            fd.append('chunk', blob, `${f.name}.part${i}`);
+
+            await xhrPost("{% url 'upload_chunk' %}", fd, (loaded, total) => {
+              const base = (i / totalChunks) * 100;
+              const chunkPct = total ? (loaded / total) * (100 / totalChunks) : 0;
+              const pct = Math.min(99, Math.floor(base + chunkPct));
+              bar.style.width = pct + '%';
+              percent.textContent = `${pct}%`;
+            }).then(res => {
+              if (res.status !== 200) {
+                throw new Error(`Chunk ${i + 1} failed (HTTP ${res.status})`);
+              }
+            });
+          }
+
+          // Complete
+          hint.textContent = 'Finalizing...';
+          const completeFd = new FormData();
+          completeFd.append('upload_id', uploadId);
+          const completeRes = await xhrPost("{% url 'upload_complete' %}", completeFd);
+          if (completeRes.status !== 200) throw new Error(`Complete failed (HTTP ${completeRes.status})`);
+          const completeJson = JSON.parse(completeRes.text || '{}');
+          if (!completeJson.ok) throw new Error(completeJson.error || 'Complete failed');
+          bar.style.width = '100%';
+          percent.textContent = '100%';
+          window.location.href = completeJson.redirect;
+        } catch (err) {
+          btn.disabled = false;
+          spinner.style.display = 'none';
+          hint.textContent = '';
+          alert(`Upload failed: ${err}`);
+        }
+      })();
+    });
+  </script>
+</body>
+</html>

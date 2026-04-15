@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Django
+media/
+static/
+
+# Local outputs
+pages_300dpi/
+annotated_pages/
+tmp_pages*/
+pages_300dpi.zip
+pages_300dpi/
+
+
+# Secrets
+.env
+
+*.csv
+*.zip
+*.png
+*.pdf
+*selected_answers*
+
+
