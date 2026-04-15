@@ -21,7 +21,8 @@ pages_300dpi/
 *.csv
 *.zip
 *.png
+!templates/*.png
+!templates/**/*.png
 *.pdf
 *selected_answers*
-
 
